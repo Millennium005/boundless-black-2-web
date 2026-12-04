@@ -43,6 +43,7 @@ async function idb(store, mode, fn) {
 }
 const getRom = () => idb('rom', 'readonly', s => s.get('rom'));
 const hasCode = async () => !!(await idb('files', 'readonly', s => s.get('/data/code/code.json')));
+const hasArt = async () => !!(await idb('files', 'readonly', s => s.get('/data/launcher/title.wav')));
 const clearCode = () => idb('files', 'readwrite', s => { s.delete(IDBKeyRange.bound('/data/code/', '/data/code/￿')); });
 
 // --- Threads -----------------------------------------------------------------
@@ -260,6 +261,7 @@ async function refresh() {
   // check it once, and turn Black 2 into Boundless.
   if (localStorage.getItem('boundless-rom-crc') !== BOUNDLESS_CRC) { await importRom(rom); return; }
   if (!(await hasCode()) && !(await importCode())) return;
+  if (!(await hasArt()) && localStorage.getItem('boundless-art') !== 'failed') await makeArt(rom);
   $('rom-name').textContent = 'Boundless Black 2 is ready.';
   step('ready');
 }
@@ -274,6 +276,32 @@ async function importCode(rom) {
   stopAll();
   if (text !== 'done') { step('rom'); problem('Import failed: ' + text); return false; }
   return true;
+}
+
+// The launcher's intro movie, title screen and music: recordings of the
+// game, so the site can't carry them; the engine makes them from the
+// player's ROM once (web.rs `art`), playing the game's opening headless.
+const ART_FRAMES = 10402;
+async function makeArt(rom) {
+  rom = rom || await getRom();
+  const title = 'Making the intro and title music…';
+  const text = 'Recording them from your ROM (only this once)';
+  working(title, text, 0);
+  const timer = setInterval(() => {
+    if (!ctlAt) return;
+    working(title, text, Math.min(1, Atomics.load(ctl(), IX.GAME_FRAMES) / ART_FRAMES));
+    // Done: the engine's thread waits to be stopped rather than exiting
+    // (the machine would end the program first).
+    if (Atomics.load(ctl(), IX.STATUS) === 2 && onFinished) onFinished(message());
+  }, 250);
+  let why;
+  try { why = await run(['art', '/data/rom.nds', '/data'], rom); } finally { clearInterval(timer); }
+  const result = why || message();
+  await flushFiles();
+  stopAll();
+  // Tried once: a failure only costs the intro and music, not the game.
+  localStorage.setItem('boundless-art', result === 'done' ? 'done' : 'failed');
+  if (result !== 'done') console.warn('launcher art: ' + result);
 }
 
 async function play() {
@@ -500,8 +528,10 @@ function pollPad() {
   for (const pad of navigator.getGamepads ? navigator.getGamepads() : []) {
     if (!pad) continue;
     const b = (i) => pad.buttons[i] && pad.buttons[i].pressed;
-    // Positions as on a Switch pad: right = A, bottom = B, top = X, left = Y.
-    const map = [[1, 'A'], [0, 'B'], [3, 'X'], [2, 'Y'], [4, 'L'], [5, 'R'], [6, 'ZL'], [7, 'ZR'], [9, 'PLUS'],
+    // By the letter printed on the button, as the PC version does: an Xbox
+    // pad's A (bottom) is A, its B (right) is B. (Browsers number buttons
+    // by position, Xbox style: 0 bottom, 1 right, 2 left, 3 top.)
+    const map = [[0, 'A'], [1, 'B'], [2, 'X'], [3, 'Y'], [4, 'L'], [5, 'R'], [6, 'ZL'], [7, 'ZR'], [9, 'PLUS'],
       [8, 'MINUS'], [10, 'LS'], [11, 'RS'], [12, 'UP'], [13, 'DOWN'], [14, 'LEFT'], [15, 'RIGHT']];
     for (const [i, name] of map) if (b(i)) padHeld |= PAD[name];
     if (ctlAt) Atomics.or(ctl(), IX.TAPS, padHeld & ~lastPad);

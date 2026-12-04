@@ -1,7 +1,8 @@
 // The file system for every thread of boundless-web.wasm: one file table,
 // WASI preview 1 file calls done here straight in the shared wasm memory.
 //   /data/rom.nds     the player's own ROM (a Blob, read in place, read-only)
-//   /data/launcher/   the launcher's art served with the site (not kept)
+//   /data/launcher/   the launcher's logo, served with the site (not kept),
+//                     and the intro and music `art` makes from the ROM (kept)
 //   /data/...         everything else the app writes: the code read out of
 //                     the ROM by `import`, saves, settings (kept in IndexedDB)
 // Everything else lives in memory until the page closes.
@@ -46,7 +47,7 @@ function readPath(fd, ptr, len) {
   if (base === undefined) return null;
   return normalize(base + '/' + decoder.decode(mem().slice(ptr, ptr + len)));
 }
-function kept(path) { return KEEP.some(prefix => path.startsWith(prefix)) && !path.startsWith(SERVED) && path !== '/data/rom.nds'; }
+function kept(path) { return KEEP.some(prefix => path.startsWith(prefix)) && path !== SERVED + 'logo.raw' && path !== '/data/rom.nds'; }
 // Kept files reach IndexedDB at most 500 ms after their first change. (The
 // timer is not pushed back by later writes: a file written all the time,
 // like a log, would otherwise hold back every save for ever.)
