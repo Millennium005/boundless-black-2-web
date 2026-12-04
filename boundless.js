@@ -9,7 +9,7 @@ const IX = { MAGIC: 0, STATUS: 1, CANVAS_SEQ: 3, CANVAS: 4, CANVAS_W: 5, CANVAS_
   TOUCH_N: 9, TOUCH_X: 10, TOUCH_Y: 11, STICK_X: 12, STICK_Y: 13, FOCUSED: 14, VSYNC: 15, QUIT: 16, RELAUNCH: 17,
   KB_STATE: 18, KB_MAX: 19, KB_NUMBERS: 20, KB_HEADER: 21, KB_INITIAL: 22, KB_OUT: 23, AUDIO: 24, AUDIO_RING: 25,
   AUDIO_WRITE: 26, AUDIO_READ: 27, AUDIO_RATE: 28, MESSAGE: 29, FRAMES: 30, TAPS: 31, GAME_FRAMES: 34, GAME_US: 35,
-  LINK: 39, LINK_SEQ: 40 };
+  LINK: 39, LINK_SEQ: 40, UNLIMITED: 42, DISPLAY_HZ: 43 };
 // Switch pad bits (platform_switch/ui.rs `pad`).
 const PAD = { A: 1, B: 2, X: 4, Y: 8, LS: 16, RS: 32, L: 64, R: 128, ZL: 256, ZR: 512, PLUS: 1024, MINUS: 2048,
   LEFT: 4096, UP: 8192, RIGHT: 16384, DOWN: 32768, LS_LEFT: 65536, LS_UP: 131072, LS_RIGHT: 262144, LS_DOWN: 524288 };
@@ -43,7 +43,7 @@ async function idb(store, mode, fn) {
 }
 const getRom = () => idb('rom', 'readonly', s => s.get('rom'));
 const hasCode = async () => !!(await idb('files', 'readonly', s => s.get('/data/code/code.json')));
-const hasArt = async () => !!(await idb('files', 'readonly', s => s.get('/data/launcher/title.wav')));
+const hasArt = async () => !!(await idb('files', 'readonly', s => s.get('/data/launcher/decide.wav')));
 const clearCode = () => idb('files', 'readwrite', s => { s.delete(IDBKeyRange.bound('/data/code/', '/data/code/￿')); });
 
 // --- Threads -----------------------------------------------------------------
@@ -281,7 +281,7 @@ async function importCode(rom) {
 // The launcher's intro movie, title screen and music: recordings of the
 // game, so the site can't carry them; the engine makes them from the
 // player's ROM once (web.rs `art`), playing the game's opening headless.
-const ART_FRAMES = 10402;
+const ART_FRAMES = 12160;
 async function makeArt(rom) {
   rom = rom || await getRom();
   const title = 'Making the intro and title music…';
@@ -344,6 +344,9 @@ async function startApp() {
 // The picture goes to a WebGL texture: one upload per new frame (the 2D
 // canvas's putImageData of 1280x720 cost several ms a frame).
 let gl = null, texture = null, pixels = null, texW = 0, texH = 0;
+let lastRefresh = 0, refreshGaps = [];
+// Testing on this PC: ?hz=165 pretends the screen refreshes that fast.
+const testHz = location.hostname === 'localhost' ? +(new URLSearchParams(location.search).get('hz') || 0) : 0;
 let lastSeq = -1, lastFrames = 0, lastGame = 0, shownN = 0, nextVsync = 0, fpsAt = performance.now(), drawMs = 0, drawN = 0;
 function setupGl(canvas) {
   gl = canvas.getContext('webgl2', { alpha: false, antialias: false, preserveDrawingBuffer: true });
@@ -420,7 +423,25 @@ function draw() {
   // rate), not every refresh of a 120 Hz phone or 165 Hz monitor. A refresh
   // within a third of a frame of the next slot takes it.
   const t = performance.now();
-  if (t >= nextVsync - 1000 / 180) {
+  // The screen's refresh rate, for Unlimited (how many pictures per game
+  // frame): the shortest of the last refreshes, to the app twice a second.
+  if (lastRefresh) {
+    const gap = t - lastRefresh;
+    if (gap > 0.5 && gap < 50) refreshGaps.push(gap);
+  }
+  lastRefresh = t;
+  if (refreshGaps.length >= 30) {
+    refreshGaps.sort((x, y) => x - y);
+    Atomics.store(c, IX.DISPLAY_HZ, testHz || Math.round(1000 / refreshGaps[refreshGaps.length >> 2]));
+    refreshGaps = [];
+  }
+  // Unlimited frame rate: a VSYNC every refresh, and the app has a picture
+  // for each.
+  if (Atomics.load(c, IX.UNLIMITED) === 1) {
+    nextVsync = t;
+    Atomics.add(c, IX.VSYNC, 1);
+    Atomics.notify(c, IX.VSYNC);
+  } else if (t >= nextVsync - 1000 / 180) {
     nextVsync = Math.max(nextVsync + 1000 / 60, t);
     Atomics.add(c, IX.VSYNC, 1);
     Atomics.notify(c, IX.VSYNC);
