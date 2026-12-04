@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Boundless Black 2 · Browser</title>
+<script>
+  // Shared memory needs two headers; where the host can't send them, coi.js
+  // (a service worker) adds them, after one reload.
+  if (!crossOriginIsolated && isSecureContext && 'serviceWorker' in navigator) {
+    window.coiPending = true;
+    navigator.serviceWorker.register('coi.js').then(() => navigator.serviceWorker.ready).then(() => {
+      if (sessionStorage.getItem('coi-reloaded') === '1') { window.coiPending = false; window.dispatchEvent(new Event('coi-failed')); return; }
+      sessionStorage.setItem('coi-reloaded', '1');
+      location.reload();
+    }, () => { window.coiPending = false; window.dispatchEvent(new Event('coi-failed')); });
+  } else sessionStorage.removeItem('coi-reloaded');
+</script>
+<style>
+  :root { --bg: #07090f; --panel: #111827; --line: #1f2a3d; --blue: #38b6ff; --text: #e6edf7; --dim: #8b98ad; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: radial-gradient(ellipse at top, #0d1a2e 0%, var(--bg) 60%); color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .hidden { display: none !important; }
+  /* The first screen, in the launcher's look: dark stripes, the big
+     Poké Ball, the logo. */
+  #menu { position: fixed; inset: 0; overflow: auto; background:
+      repeating-linear-gradient(0deg, #1b1b1d 0 2px, #222225 2px 4px); }
+  #menu.dragging .panel#drop { border-color: #3fd6c4; box-shadow: 0 0 0 3px #3fd6c455; }
+  .ball { position: fixed; left: -18vmin; top: 50%; width: 92vmin; height: 92vmin; transform: translateY(-50%);
+    border-radius: 50%; background: linear-gradient(#c8373a 0 47%, #111 47% 53%, #8d989f 53%);
+    box-shadow: inset 0 0 0 2.4vmin #111; opacity: .9; }
+  .ball::after { content: ''; position: absolute; left: 50%; top: 50%; width: 22%; height: 22%; transform: translate(-50%, -50%);
+    border-radius: 50%; background: #c9d0d4; box-shadow: 0 0 0 2.4vmin #111; }
+  .stage { position: relative; max-width: 620px; margin: 0 auto; padding: 4vh 20px 30px; display: flex; flex-direction: column;
+    align-items: center; gap: 16px; }
+  .logo { width: min(440px, 80vw); image-rendering: pixelated; filter: drop-shadow(0 6px 18px #000a); }
+  .panel { width: 100%; background: #141518ee; border: 2px solid #e8e8e8; border-radius: 6px; padding: 22px 24px;
+    text-align: center; box-shadow: 0 10px 40px #000a; }
+  .big { font-size: 26px; font-weight: 700; letter-spacing: .3px; }
+  .small { color: #b8c0c6; margin: 6px 0 14px; }
+  .note { color: #8b98a3; font-size: 13px; margin-top: 16px; }
+  button, .file { background: #23262b; color: var(--text); border: 2px solid #4a4f57; border-radius: 6px; padding: 8px 14px;
+    font: inherit; cursor: pointer; display: inline-block; }
+  button:hover:not(:disabled), .file:hover { border-color: #3fd6c4; }
+  button:disabled { opacity: .45; cursor: default; }
+  .go { background: #2b3a46; border-color: #3fd6c4; font-weight: 700; padding: 11px 30px; font-size: 17px; }
+  .big-go { font-size: 24px; padding: 14px 64px; }
+  .file input { display: none; }
+  .links { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .bar { height: 14px; background: #2a2d33; border-radius: 7px; overflow: hidden; margin: 16px 0 8px; }
+  #bar-fill { height: 100%; width: 0; background: linear-gradient(90deg, #2bb5a6, #3fd6c4); transition: width .2s; }
+  #status { color: #e9a0a0; min-height: 1.2em; margin-top: 8px; }
+  .blink { animation: blink 1.4s infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  .keys { display: grid; grid-template-columns: auto 1fr; gap: 3px 16px; text-align: left; color: #b8c0c6; font-size: 13px; }
+  .keys b { color: var(--text); font-weight: 600; }
+  #game { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+  #screen-wrap { position: relative; flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; min-height: 0; }
+  #screen { image-rendering: pixelated; image-rendering: crisp-edges; width: 100vw; height: calc(100vh - 40px);
+    object-fit: contain; touch-action: none; background: #000; display: block; }
+  #game { overflow: hidden; }
+  #screen-wrap.ended #screen { opacity: .35; }
+  #bar { display: flex; gap: 14px; align-items: center; padding: 6px 12px; color: var(--dim); font-size: 13px; }
+  #saved { position: fixed; top: 12px; right: 14px; background: #10301b; color: #8ff0a8; border: 1px solid #1d5a31;
+    border-radius: 8px; padding: 4px 10px; font-size: 13px; opacity: 0; transition: opacity .3s; }
+  #saved.show { opacity: 1; }
+  #log { position: fixed; left: 8px; right: 8px; bottom: 44px; height: 30vh; overflow: auto; background: #000c; color: #9fb3cc;
+    font: 12px/1.3 ui-monospace, Consolas, monospace; padding: 8px; border-radius: 8px; white-space: pre-wrap; margin: 0; }
+  #login { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); background: #5865f2; color: #fff;
+    border-radius: 10px; padding: 12px 26px; font-weight: 700; font-size: 17px; text-decoration: none;
+    box-shadow: 0 6px 24px #0009; }
+  #login:hover { background: #4752c4; }
+  /* Touch controls (phones and tablets), like the iOS and Android ports:
+     D-pad, L and SELECT at the left; A B X Y, R and START at the right. */
+  #pad { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 5;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  body.touch #pad { display: block; }
+  body.touch.pad-off #pad .hide-able { display: none; }
+  #pad > * { pointer-events: auto; position: absolute; touch-action: none; }
+  #pad .btn { display: flex; align-items: center; justify-content: center; font: 700 15px system-ui, sans-serif;
+    color: #fff; background: rgba(30, 32, 38, .55); border: 2px solid rgba(255, 255, 255, .55); border-radius: 50%;
+    box-shadow: 0 2px 8px #0006; transition: transform .06s, background .06s, filter .06s; text-shadow: 0 1px 2px #000a; }
+  #pad .btn.on { transform: scale(.9); filter: brightness(1.6); background: rgba(255, 255, 255, .35); }
+  #pad .face { width: 58px; height: 58px; font-size: 20px; }
+  #pad .face.a { background: rgba(214, 64, 69, .7); } #pad .face.b { background: rgba(224, 178, 40, .7); }
+  #pad .face.x { background: rgba(60, 120, 220, .7); } #pad .face.y { background: rgba(60, 170, 90, .7); }
+  #pad .pill { border-radius: 18px; width: 74px; height: 34px; font-size: 13px; }
+  #pad .shoulder { border-radius: 12px; width: 88px; height: 40px; font-size: 16px; }
+  #pad .small { border-radius: 14px; width: 54px; height: 30px; font-size: 12px; opacity: .85; }
+  #dpad { width: 156px; height: 156px; border-radius: 50%; background: rgba(30, 32, 38, .45); border: 2px solid rgba(255, 255, 255, .35); }
+  #dpad .arm { position: absolute; background: rgba(230, 232, 236, .75); border-radius: 8px; box-shadow: 0 2px 6px #0007; }
+  #dpad .arm.h { left: 18px; right: 18px; top: 57px; height: 42px; }
+  #dpad .arm.v { top: 18px; bottom: 18px; left: 57px; width: 42px; }
+  #dpad .lit { position: absolute; width: 40px; height: 40px; border-radius: 8px; background: #3fd6c4; opacity: 0; transition: opacity .05s; }
+  #dpad .lit.on { opacity: .9; }
+  #dpad .lit.up { left: 58px; top: 18px; } #dpad .lit.down { left: 58px; bottom: 18px; }
+  #dpad .lit.left { top: 58px; left: 18px; } #dpad .lit.right { top: 58px; right: 18px; }
+  /* Landscape: clusters low at the sides, over the game's side panels. */
+  #dpad { left: calc(18px + env(safe-area-inset-left)); bottom: 22px; }
+  #face { right: calc(18px + env(safe-area-inset-right)); bottom: 22px; width: 172px; height: 172px; }
+  #face .btn { position: absolute; }
+  #face .x { left: 57px; top: 0; } #face .y { left: 0; top: 57px; } #face .a { right: 0; top: 57px; } #face .b { left: 57px; bottom: 0; }
+  #pad .l { left: calc(18px + env(safe-area-inset-left)); bottom: 196px; }
+  #pad .r { right: calc(18px + env(safe-area-inset-right)); bottom: 210px; }
+  #pad .select { left: calc(186px + env(safe-area-inset-left)); bottom: 24px; }
+  #pad .start { right: calc(200px + env(safe-area-inset-right)); bottom: 24px; }
+  #pad .top { top: calc(8px + env(safe-area-inset-top)); }
+  #pad .menu { left: 50%; transform: translateX(-140%); } #pad .menu.on { transform: translateX(-140%) scale(.9); }
+  #pad .fast { left: 50%; transform: translateX(-50%); } #pad .fast.on { transform: translateX(-50%) scale(.9); }
+  #pad .swap { left: 50%; transform: translateX(40%); } #pad .swap.on { transform: translateX(40%) scale(.9); }
+  #pad .padtoggle { right: calc(8px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); }
+  /* Portrait: the game on top, the controls under it. */
+  @media (orientation: portrait) {
+    body.touch #screen { height: 56.25vw; }
+    body.touch #screen-wrap { align-items: flex-start; padding-top: env(safe-area-inset-top); }
+    #dpad, #face { bottom: calc(60px + env(safe-area-inset-bottom)); }
+    #pad .l, #pad .r { bottom: calc(250px + env(safe-area-inset-bottom)); }
+    #pad .select { left: 50%; transform: translateX(-108%); bottom: calc(16px + env(safe-area-inset-bottom)); }
+    #pad .start { right: auto; left: 50%; transform: translateX(8%); bottom: calc(16px + env(safe-area-inset-bottom)); }
+    #pad .top { top: calc(56.25vw + 10px + env(safe-area-inset-top)); }
+  }
+  body.touch #bar { display: none; }
+  body.touch #screen { height: 100vh; height: 100dvh; }
+</style>
+</head>
+<body>
+<main id="menu">
+  <div class="ball"></div>
+  <div class="stage">
+    <img class="logo" src="logo.png" alt="Pokémon Boundless Black 2">
+    <div id="drop" class="panel">
+      <div id="step-rom">
+        <div class="big">Drop your ROM here</div>
+        <div class="small">Pokémon Black 2 or Boundless Black 2 (.nds)</div>
+        <label class="file go">Choose ROM<input id="pick" type="file" accept=".nds,application/octet-stream"></label>
+        <div class="note">Plain Pokémon Black 2 (USA/Europe) is turned into Boundless Black 2 right here in your browser.
+          Your ROM stays on this computer; nothing from the game is on this site.</div>
+      </div>
+      <div id="step-work" class="hidden">
+        <div class="big" id="work-title">Working…</div>
+        <div class="bar"><div id="bar-fill"></div></div>
+        <div class="small" id="work-text"></div>
+      </div>
+      <div id="step-ready" class="hidden">
+        <button id="play" class="go big-go">Play</button>
+        <div class="small blink">or press any key</div>
+        <div class="small" id="rom-name"></div>
+      </div>
+      <div id="status"></div>
+    </div>
+    <div class="links">
+      <button id="fullscreen">Full screen</button>
+      <button id="controls-toggle">Controls</button>
+      <button id="export-save">Download save</button>
+      <label class="file">Load a save<input id="import-save" type="file"></label>
+      <button id="forget">Change ROM</button>
+    </div>
+    <div id="controls" class="panel keys hidden">
+      <b>Arrows</b><span>D-pad</span>
+      <b>X / Z</b><span>A / B</span>
+      <b>S / A</b><span>X / Y</span>
+      <b>Q / W</b><span>L / R</span>
+      <b>Enter / Backspace</b><span>Start / Select</span>
+      <b>Space</b><span>Fast-forward</span>
+      <b>Tab</b><span>Swap screens</span>
+      <b>Esc</b><span>Settings menu</span>
+      <b>Mouse / finger</b><span>Touch screen</span>
+      <b>Controller</b><span>Works too, laid out like a Switch pad</span>
+    </div>
+  </div>
+</main>
+
+<div id="game" class="hidden">
+  <div id="screen-wrap"><canvas id="screen" width="1280" height="720"></canvas></div>
+  <div id="pad">
+    <div id="dpad" class="hide-able"><div class="arm h"></div><div class="arm v"></div>
+      <div class="lit up"></div><div class="lit down"></div><div class="lit left"></div><div class="lit right"></div></div>
+    <div id="face" class="hide-able">
+      <div class="btn face x" data-btn="X">X</div><div class="btn face y" data-btn="Y">Y</div>
+      <div class="btn face a" data-btn="A">A</div><div class="btn face b" data-btn="B">B</div>
+    </div>
+    <div class="btn shoulder l hide-able" data-btn="L">L</div>
+    <div class="btn shoulder r hide-able" data-btn="R">R</div>
+    <div class="btn pill select hide-able" data-btn="MINUS">SELECT</div>
+    <div class="btn pill start hide-able" data-btn="PLUS">START</div>
+    <div class="btn small top menu hide-able" data-btn="SETTINGS">MENU</div>
+    <div class="btn small top fast hide-able" data-btn="ZR">FAST</div>
+    <div class="btn small top swap hide-able" data-btn="LS">SWAP</div>
+    <div class="btn small padtoggle" data-toggle="1">PAD</div>
+  </div>
+  <div id="bar"><span id="status-game"></span><button id="log-toggle">Log</button></div>
+</div>
+<a id="login" class="hidden" target="_blank" rel="noopener">Log in with Discord ↗</a>
+<div id="saved">Saved</div>
+<pre id="log" class="hidden"></pre>
+<script src="boundless.js"></script>
+</body>
+</html>
