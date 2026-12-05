@@ -6,6 +6,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Boundless Black 2 · Browser</title>
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/png" href="icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script>
   // Shared memory needs two headers; where the host can't send them, coi.js
   // (a service worker) adds them, after one reload.
@@ -60,15 +63,23 @@
   .keys b { color: var(--text); font-weight: 600; }
   #game { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
   #screen-wrap { position: relative; flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; min-height: 0; }
-  #screen { image-rendering: pixelated; image-rendering: crisp-edges; width: 100vw; height: calc(100vh - 40px);
+  #screen { image-rendering: pixelated; image-rendering: crisp-edges; width: 100vw; height: 100vh;
     object-fit: contain; touch-action: none; background: #000; display: block; }
   #game { overflow: hidden; }
   #screen-wrap.ended #screen { opacity: .35; }
-  #bar { display: flex; gap: 14px; align-items: center; padding: 6px 12px; color: var(--dim); font-size: 13px; }
+  /* Over the game, top right, only while the mouse moves (or a message
+     shows): the game gets the whole window. */
+  #bar { position: fixed; top: 10px; right: 12px; z-index: 5; display: flex; gap: 10px; align-items: center;
+    padding: 6px 8px 6px 12px; color: var(--dim); font-size: 13px; background: #000b; border-radius: 10px;
+    opacity: 0; pointer-events: none; transition: opacity .35s; }
+  #game.show-bar #bar { opacity: 1; pointer-events: auto; }
+  #game.show-bar { cursor: default; }
+  #game:not(.show-bar) { cursor: none; }
+  #status-game:empty { display: none; }
   #saved { position: fixed; top: 12px; right: 14px; background: #10301b; color: #8ff0a8; border: 1px solid #1d5a31;
     border-radius: 8px; padding: 4px 10px; font-size: 13px; opacity: 0; transition: opacity .3s; }
   #saved.show { opacity: 1; }
-  #log { position: fixed; left: 8px; right: 8px; bottom: 44px; height: 30vh; overflow: auto; background: #000c; color: #9fb3cc;
+  #log { position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 6; height: 30vh; overflow: auto; background: #000c; color: #9fb3cc;
     font: 12px/1.3 ui-monospace, Consolas, monospace; padding: 8px; border-radius: 8px; white-space: pre-wrap; margin: 0; }
   #login { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); background: #5865f2; color: #fff;
     border-radius: 10px; padding: 12px 26px; font-weight: 700; font-size: 17px; text-decoration: none;
@@ -162,6 +173,7 @@
       <button id="make-art" class="hidden">Make the launcher music</button>
     </div>
     <div id="controls" class="panel keys hidden">
+      <b>F</b><span>Full screen (Esc still opens the menu; hold Esc to leave)</span>
       <b>Arrows</b><span>D-pad</span>
       <b>X / Z</b><span>A / B</span>
       <b>S / A</b><span>X / Y</span>
@@ -194,7 +206,7 @@
     <div class="btn small top swap hide-able" data-btn="LS">SWAP</div>
     <div class="btn small padtoggle" data-toggle="1">PAD</div>
   </div>
-  <div id="bar"><span id="status-game"></span><button id="log-toggle">Log</button></div>
+  <div id="bar"><span id="status-game"></span><button id="game-full">Full screen</button><button id="log-toggle">Log</button></div>
 </div>
 <a id="login" class="hidden" target="_blank" rel="noopener">Log in with Discord ↗</a>
 <div id="saved">Saved</div>

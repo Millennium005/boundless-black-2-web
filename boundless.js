@@ -129,7 +129,26 @@ function readText(address, max = 512) {
 function message() { return ctlAt ? readText(Atomics.load(ctl(), IX.MESSAGE)) : 'no answer'; }
 
 // --- UI ----------------------------------------------------------------------
-function status(text) { $('status-game').textContent = text; }
+function status(text) { $('status-game').textContent = text; if (text) showBar(4000); }
+// The bar over the game (Full screen, Log): shown while the mouse moves.
+let barTimer = 0;
+function showBar(ms = 2500) {
+  $('game').classList.add('show-bar');
+  clearTimeout(barTimer);
+  barTimer = setTimeout(() => { if (!$('bar').matches(':hover')) $('game').classList.remove('show-bar'); }, ms);
+}
+// Full screen: the whole page, with Esc kept for the game's menu where the
+// browser allows (Keyboard Lock: holding Esc then leaves full screen).
+function toggleFullscreen() {
+  if (document.fullscreenElement) { document.exitFullscreen(); return; }
+  const root = document.documentElement;
+  const go = root.requestFullscreen ? root.requestFullscreen({ navigationUI: 'hide' }) : null;
+  if (go && go.then) go.then(() => { if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(() => {}); }).catch(() => {});
+}
+document.addEventListener('fullscreenchange', () => {
+  $('game-full').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+  if (!document.fullscreenElement && navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
+});
 function log(text) {
   const box = $('log');
   box.textContent += text + '\n';
@@ -329,6 +348,7 @@ async function play() {
   $('game').classList.remove('hidden');
   status('Starting…');
   running = true;
+  pictured = false;
   requestAnimationFrame(draw);
   startApp();
 }
@@ -358,7 +378,7 @@ async function startApp() {
 // The picture goes to a WebGL texture: one upload per new frame (the 2D
 // canvas's putImageData of 1280x720 cost several ms a frame).
 let gl = null, texture = null, pixels = null, texW = 0, texH = 0;
-let lastRefresh = 0, refreshGaps = [];
+let lastRefresh = 0, refreshGaps = [], pictured = false;
 // Testing on this PC: ?hz=165 pretends the screen refreshes that fast.
 const testHz = location.hostname === 'localhost' ? +(new URLSearchParams(location.search).get('hz') || 0) : 0;
 let lastSeq = -1, lastFrames = 0, lastGame = 0, shownN = 0, nextVsync = 0, fpsAt = performance.now(), drawMs = 0, drawN = 0;
@@ -422,6 +442,8 @@ function draw() {
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       shownN++;
+      // The first picture: "Loading…" / "Starting…" are done.
+      if (!pictured) { pictured = true; $('status-game').textContent = ''; }
     }
     drawMs += performance.now() - t0; drawN++;
   }
@@ -470,7 +492,6 @@ function draw() {
     window.gen5Stats = { fps: Math.round((frames - lastFrames) * 1000 / (now - fpsAt)),
       gameFps: Math.round((game - lastGame) * 1000 / (now - fpsAt)), shownFps: Math.round(shownN * 1000 / (now - fpsAt)), gameMs: Atomics.load(c, IX.GAME_US) / 1000, drawMs: Atomics.load(c, 41) / 1000,
       pageMs: drawN ? +(drawMs / drawN).toFixed(2) : 0, appMs: Atomics.load(c, 32) / 1000, waitMs: Atomics.load(c, 33) / 1000 };
-    $('status-game').textContent = game ? `game ${window.gen5Stats.gameFps} fps` : `${window.gen5Stats.fps} fps`;
     lastFrames = frames; lastGame = game; fpsAt = now; drawMs = 0; drawN = 0; shownN = 0;
   }
 }
@@ -548,6 +569,7 @@ function press(name, on) {
 }
 addEventListener('keydown', (e) => {
   if (!running || asking) return;
+  if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleFullscreen(); e.preventDefault(); return; }
   const name = KEYS[e.code];
   if (name) { press(name, true); e.preventDefault(); }
 });
@@ -705,7 +727,9 @@ addEventListener('load', () => {
     if (file && !running) importRom(file);
   });
   $('controls-toggle').addEventListener('click', () => $('controls').classList.toggle('hidden'));
-  $('fullscreen').addEventListener('click', () => document.documentElement.requestFullscreen && document.documentElement.requestFullscreen());
+  $('fullscreen').addEventListener('click', toggleFullscreen);
+  $('game-full').addEventListener('click', (e) => { toggleFullscreen(); e.currentTarget.blur(); });
+  $('game').addEventListener('mousemove', () => showBar());
   $('forget').addEventListener('click', async () => {
     if (!confirm('Use a different ROM? The one in this browser is removed; your saves stay.')) return;
     await idb('rom', 'readwrite', s => s.delete('rom'));
