@@ -283,6 +283,7 @@ async function refresh() {
   const art = await hasArt(), tried = localStorage.getItem('boundless-art');
   if (!art && tried !== 'failed' && tried !== 'skipped') await makeArt(rom);
   $('make-art').classList.toggle('hidden', await hasArt());
+  if (!(await hasIcons()) && localStorage.getItem('boundless-icons') !== 'failed') await makeIcons(rom);
   const scenes = await hasScenes(), triedScenes = localStorage.getItem('boundless-scenes');
   if (!scenes && triedScenes !== 'failed' && triedScenes !== 'skipped') await makeScenes(rom);
   $('make-scenes').classList.toggle('hidden', await hasScenes());
@@ -311,6 +312,11 @@ const ART_FRAMES = 12160;
 const SCENE_FRAMES = 12790;
 const hasScenes = async () => !!(await idb('files', 'readonly', s => s.get('/data/cutscenes/cutscenes.json')));
 const makeArt = (rom) => record({ cmd: 'art', frames: ART_FRAMES, key: 'boundless-art', title: 'Making the intro and title music…', what: 'them' }, rom);
+// The party icons (home screen, Save files, save editor), from the ROM: a
+// few seconds of the game. Kept out of the way: no Skip, a quiet line.
+const ICON_FRAMES = 62;
+const hasIcons = async () => !!(await idb('files', 'readonly', s => s.get('/data/launcher/icons.raw')));
+const makeIcons = (rom) => record({ cmd: 'icons', frames: ICON_FRAMES, key: 'boundless-icons', title: 'Getting the game ready…', what: 'the Pokémon icons' }, rom);
 const makeScenes = (rom) => record({ cmd: 'scenes', frames: SCENE_FRAMES, key: 'boundless-scenes', title: 'Making the cutscenes…', what: 'the story scenes' }, rom);
 
 async function record(job, rom) {
