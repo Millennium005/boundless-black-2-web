@@ -63,7 +63,7 @@ function startThread(tid, arg, args) {
   };
   worker.onerror = (e) => log('Worker error: ' + e.message);
   worker.postMessage({ module, memory, fsPort: channel.port2, ctrl: reply, tids, tid, arg,
-    args, env: ['GEN5_BOOT_SECONDS=0', ...testEnv()] }, [channel.port2]);
+    args, env: ['GEN5_BOOT_SECONDS=0', 'GEN5_UTC_OFFSET_MINUTES=' + -new Date().getTimezoneOffset(), ...testEnv()] }, [channel.port2]);
   threads.push(worker);
 }
 
@@ -261,7 +261,9 @@ async function refresh() {
   // check it once, and turn Black 2 into Boundless.
   if (localStorage.getItem('boundless-rom-crc') !== BOUNDLESS_CRC) { await importRom(rom); return; }
   if (!(await hasCode()) && !(await importCode())) return;
-  if (!(await hasArt()) && localStorage.getItem('boundless-art') !== 'failed') await makeArt(rom);
+  const art = await hasArt(), tried = localStorage.getItem('boundless-art');
+  if (!art && tried !== 'failed' && tried !== 'skipped') await makeArt(rom);
+  $('make-art').classList.toggle('hidden', await hasArt());
   $('rom-name').textContent = 'Boundless Black 2 is ready.';
   step('ready');
 }
@@ -285,23 +287,35 @@ const ART_FRAMES = 12160;
 async function makeArt(rom) {
   rom = rom || await getRom();
   const title = 'Making the intro and title music…';
-  const text = 'Recording them from your ROM (only this once)';
+  let text = 'Recording them from your ROM (only this once)';
   working(title, text, 0);
+  // It can take minutes on a phone: it can wait for another time.
+  let skipped = false;
+  const skip = $('skip-work');
+  skip.classList.remove('hidden');
+  skip.onclick = () => { skipped = true; if (onFinished) onFinished('skipped'); };
+  const began = performance.now();
   const timer = setInterval(() => {
     if (!ctlAt) return;
-    working(title, text, Math.min(1, Atomics.load(ctl(), IX.GAME_FRAMES) / ART_FRAMES));
+    const done = Math.min(1, Atomics.load(ctl(), IX.GAME_FRAMES) / ART_FRAMES);
+    const spent = (performance.now() - began) / 1000;
+    if (done > 0.05 && spent > 5) {
+      const left = Math.max(5, Math.round(spent * (1 - done) / done / 5) * 5);
+      text = `Recording them from your ROM (only this once): about ${left < 60 ? left + ' s' : Math.round(left / 60) + ' min'} left`;
+    }
+    working(title, text, done);
     // Done: the engine's thread waits to be stopped rather than exiting
     // (the machine would end the program first).
     if (Atomics.load(ctl(), IX.STATUS) === 2 && onFinished) onFinished(message());
   }, 250);
   let why;
-  try { why = await run(['art', '/data/rom.nds', '/data'], rom); } finally { clearInterval(timer); }
-  const result = why || message();
-  await flushFiles();
+  try { why = await run(['art', '/data/rom.nds', '/data'], rom); } finally { clearInterval(timer); skip.classList.add('hidden'); }
+  const result = skipped ? 'skipped' : (why || message());
+  if (!skipped) await flushFiles();
   stopAll();
   // Tried once: a failure only costs the intro and music, not the game.
-  localStorage.setItem('boundless-art', result === 'done' ? 'done' : 'failed');
-  if (result !== 'done') console.warn('launcher art: ' + result);
+  localStorage.setItem('boundless-art', result === 'done' ? 'done' : result === 'skipped' ? 'skipped' : 'failed');
+  if (result !== 'done' && result !== 'skipped') console.warn('launcher art: ' + result);
 }
 
 async function play() {
@@ -698,6 +712,11 @@ addEventListener('load', () => {
     localStorage.removeItem('boundless-rom-crc');
     await clearCode();
     refresh();
+  });
+  $('make-art').addEventListener('click', async () => {
+    if (running) return;
+    localStorage.removeItem('boundless-art');
+    await refresh();
   });
   $('export-save').addEventListener('click', async () => {
     const data = await idb('files', 'readonly', s => s.get('/data/save.bin'));

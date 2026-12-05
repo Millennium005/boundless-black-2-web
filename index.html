@@ -52,6 +52,7 @@
   .links { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
   .bar { height: 14px; background: #2a2d33; border-radius: 7px; overflow: hidden; margin: 16px 0 8px; }
   #bar-fill { height: 100%; width: 0; background: linear-gradient(90deg, #2bb5a6, #3fd6c4); transition: width .2s; }
+  #skip-work { margin-top: 10px; }
   #status { color: #e9a0a0; min-height: 1.2em; margin-top: 8px; }
   .blink { animation: blink 1.4s infinite; }
   @keyframes blink { 50% { opacity: .35; } }
@@ -143,6 +144,7 @@
         <div class="big" id="work-title">Working…</div>
         <div class="bar"><div id="bar-fill"></div></div>
         <div class="small" id="work-text"></div>
+        <button id="skip-work" class="hidden">Skip</button>
       </div>
       <div id="step-ready" class="hidden">
         <button id="play" class="go big-go">Play</button>
@@ -157,6 +159,7 @@
       <button id="export-save">Download save</button>
       <label class="file">Load a save<input id="import-save" type="file"></label>
       <button id="forget">Change ROM</button>
+      <button id="make-art" class="hidden">Make the launcher music</button>
     </div>
     <div id="controls" class="panel keys hidden">
       <b>Arrows</b><span>D-pad</span>
