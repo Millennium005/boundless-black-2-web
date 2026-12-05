@@ -166,9 +166,14 @@ async function fetchFor(slot, c, origin) {
       mode: 'cors', cache: 'no-store', credentials: 'omit' });
     const data = new Uint8Array(await response.arrayBuffer());
     if (conns[slot] !== c) return;
-    const type = response.headers.get('content-type');
+    // The answer's headers as the page may read them (cloud saves need
+    // X-Sha), less the ones that described the bytes on the wire.
+    let extra = '';
+    response.headers.forEach((value, name) => {
+      if (!/^(content-length|content-encoding|transfer-encoding|connection)$/i.test(name)) extra += `${name}: ${value}\r\n`;
+    });
     const head = `HTTP/1.1 ${response.status} ${response.statusText || 'OK'}\r\n` +
-      (type ? `Content-Type: ${type}\r\n` : '') + `Content-Length: ${data.length}\r\nConnection: close\r\n\r\n`;
+      extra + `Content-Length: ${data.length}\r\nConnection: close\r\n\r\n`;
     queue(c, encoder.encode(head));
     queue(c, data);
     end(c, '');

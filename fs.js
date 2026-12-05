@@ -47,7 +47,10 @@ function readPath(fd, ptr, len) {
   if (base === undefined) return null;
   return normalize(base + '/' + decoder.decode(mem().slice(ptr, ptr + len)));
 }
-function kept(path) { return KEEP.some(prefix => path.startsWith(prefix)) && path !== SERVED + 'logo.raw' && path !== '/data/rom.nds'; }
+// The Trainer look skins, served with the site like the logo (not kept;
+// custom skins in /data/skins/custom/ are).
+const SKINS = ['skins.bin', 'skin-frames.bin'];
+function kept(path) { return KEEP.some(prefix => path.startsWith(prefix)) && path !== SERVED + 'logo.raw' && path !== '/data/rom.nds' && !SKINS.some(n => path === '/data/skins/' + n); }
 // Kept files reach IndexedDB at most 500 ms after their first change. (The
 // timer is not pushed back by later writes: a file written all the time,
 // like a log, would otherwise hold back every save for ever.)
@@ -82,7 +85,7 @@ async function flush() {
 }
 async function load(rom) {
   nodes.set('/', { dir: true });
-  for (const d of ['/data', '/data/launcher', '/tmp']) nodes.set(d, { dir: true });
+  for (const d of ['/data', '/data/launcher', '/data/skins', '/tmp']) nodes.set(d, { dir: true });
   const base = await db();
   const tx = base.transaction(['files'], 'readonly');
   const store = tx.objectStore('files');
@@ -106,6 +109,13 @@ async function load(rom) {
       if (r.ok) { const data = new Uint8Array(await r.arrayBuffer()); nodes.set(SERVED + name, { data, size: data.length }); }
     } catch {}
   }
+  // The skins for the launcher's Trainer look page (and the game's).
+  await Promise.all(SKINS.map(async (name) => {
+    try {
+      const r = await fetch('skins/' + name);
+      if (r.ok) { const data = new Uint8Array(await r.arrayBuffer()); nodes.set('/data/skins/' + name, { data, size: data.length }); }
+    } catch {}
+  }));
 }
 
 // --- File calls ------------------------------------------------------------
