@@ -9,7 +9,7 @@ const IX = { MAGIC: 0, STATUS: 1, CANVAS_SEQ: 3, CANVAS: 4, CANVAS_W: 5, CANVAS_
   TOUCH_N: 9, TOUCH_X: 10, TOUCH_Y: 11, STICK_X: 12, STICK_Y: 13, FOCUSED: 14, VSYNC: 15, QUIT: 16, RELAUNCH: 17,
   KB_STATE: 18, KB_MAX: 19, KB_NUMBERS: 20, KB_HEADER: 21, KB_INITIAL: 22, KB_OUT: 23, AUDIO: 24, AUDIO_RING: 25,
   AUDIO_WRITE: 26, AUDIO_READ: 27, AUDIO_RATE: 28, MESSAGE: 29, FRAMES: 30, TAPS: 31, GAME_FRAMES: 34, GAME_US: 35,
-  LINK: 39, LINK_SEQ: 40, UNLIMITED: 42, DISPLAY_HZ: 43, NOTE: 44, NOTE_SEQ: 45 };
+  LINK: 39, LINK_SEQ: 40, UNLIMITED: 42, DISPLAY_HZ: 43, NOTE: 44, NOTE_SEQ: 45, PICK_STATE: 46 };
 // Switch pad bits (platform_switch/ui.rs `pad`).
 const PAD = { A: 1, B: 2, X: 4, Y: 8, LS: 16, RS: 32, L: 64, R: 128, ZL: 256, ZR: 512, PLUS: 1024, MINUS: 2048,
   LEFT: 4096, UP: 8192, RIGHT: 16384, DOWN: 32768, LS_LEFT: 65536, LS_UP: 131072, LS_RIGHT: 262144, LS_DOWN: 524288 };
@@ -283,6 +283,9 @@ async function refresh() {
   const art = await hasArt(), tried = localStorage.getItem('boundless-art');
   if (!art && tried !== 'failed' && tried !== 'skipped') await makeArt(rom);
   $('make-art').classList.toggle('hidden', await hasArt());
+  const scenes = await hasScenes(), triedScenes = localStorage.getItem('boundless-scenes');
+  if (!scenes && triedScenes !== 'failed' && triedScenes !== 'skipped') await makeScenes(rom);
+  $('make-scenes').classList.toggle('hidden', await hasScenes());
   $('rom-name').textContent = 'Boundless Black 2 is ready.';
   step('ready');
 }
@@ -303,10 +306,17 @@ async function importCode(rom) {
 // game, so the site can't carry them; the engine makes them from the
 // player's ROM once (web.rs `art`), playing the game's opening headless.
 const ART_FRAMES = 12160;
-async function makeArt(rom) {
+// The launcher's Cutscenes: recorded the same way (web.rs `scenes`), a new
+// game from the start with the PC recording's presses. About 12,800 frames.
+const SCENE_FRAMES = 12790;
+const hasScenes = async () => !!(await idb('files', 'readonly', s => s.get('/data/cutscenes/cutscenes.json')));
+const makeArt = (rom) => record({ cmd: 'art', frames: ART_FRAMES, key: 'boundless-art', title: 'Making the intro and title music…', what: 'them' }, rom);
+const makeScenes = (rom) => record({ cmd: 'scenes', frames: SCENE_FRAMES, key: 'boundless-scenes', title: 'Making the cutscenes…', what: 'the story scenes' }, rom);
+
+async function record(job, rom) {
   rom = rom || await getRom();
-  const title = 'Making the intro and title music…';
-  let text = 'Recording them from your ROM (only this once)';
+  const title = job.title;
+  let text = `Recording ${job.what} from your ROM (only this once)`;
   working(title, text, 0);
   // It can take minutes on a phone: it can wait for another time.
   let skipped = false;
@@ -316,11 +326,11 @@ async function makeArt(rom) {
   const began = performance.now();
   const timer = setInterval(() => {
     if (!ctlAt) return;
-    const done = Math.min(1, Atomics.load(ctl(), IX.GAME_FRAMES) / ART_FRAMES);
+    const done = Math.min(1, Atomics.load(ctl(), IX.GAME_FRAMES) / job.frames);
     const spent = (performance.now() - began) / 1000;
     if (done > 0.05 && spent > 5) {
       const left = Math.max(5, Math.round(spent * (1 - done) / done / 5) * 5);
-      text = `Recording them from your ROM (only this once): about ${left < 60 ? left + ' s' : Math.round(left / 60) + ' min'} left`;
+      text = `Recording ${job.what} from your ROM (only this once): about ${left < 60 ? left + ' s' : Math.round(left / 60) + ' min'} left`;
     }
     working(title, text, done);
     // Done: the engine's thread waits to be stopped rather than exiting
@@ -328,13 +338,14 @@ async function makeArt(rom) {
     if (Atomics.load(ctl(), IX.STATUS) === 2 && onFinished) onFinished(message());
   }, 250);
   let why;
-  try { why = await run(['art', '/data/rom.nds', '/data'], rom); } finally { clearInterval(timer); skip.classList.add('hidden'); }
+  try { why = await run([job.cmd, '/data/rom.nds', '/data'], rom); } finally { clearInterval(timer); skip.classList.add('hidden'); }
   const result = skipped ? 'skipped' : (why || message());
   if (!skipped) await flushFiles();
   stopAll();
-  // Tried once: a failure only costs the intro and music, not the game.
-  localStorage.setItem('boundless-art', result === 'done' ? 'done' : result === 'skipped' ? 'skipped' : 'failed');
-  if (result !== 'done' && result !== 'skipped') console.warn('launcher art: ' + result);
+  // Tried once: a failure only costs the intro and music (or the
+  // cutscenes), not the game.
+  localStorage.setItem(job.key, result === 'done' ? 'done' : result === 'skipped' ? 'skipped' : 'failed');
+  if (result !== 'done' && result !== 'skipped') console.warn(job.cmd + ': ' + result);
 }
 
 async function play() {
@@ -491,6 +502,7 @@ function draw() {
     Atomics.notify(c, IX.VSYNC);
   }
   if (Atomics.load(c, IX.KB_STATE) === 1) askText();
+  if (Atomics.load(c, IX.PICK_STATE) === 1) askFile();
   const noteSeq = Atomics.load(c, IX.NOTE_SEQ);
   if (noteSeq !== lastNoteSeq) { lastNoteSeq = noteSeq; showNote(readText(Atomics.load(c, IX.NOTE) >>> 0, 256)); }
   const linkSeq = Atomics.load(c, IX.LINK_SEQ);
@@ -537,6 +549,39 @@ function askText() {
     Atomics.notify(c, IX.KB_STATE);
     asking = false;
   }, 0);
+}
+
+// A PNG from this computer for the app (Trainer look > Add): the file
+// chooser opens at once when the browser allows it (a key press just now),
+// else from the box's button. The file goes to the app's /tmp/pick/.
+let picking = false;
+function askFile() {
+  if (picking) return;
+  picking = true;
+  held = 0;
+  const box = document.getElementById('pick-box');
+  const input = document.getElementById('pick-png');
+  const done = (state) => {
+    box.classList.add('hidden');
+    input.value = '';
+    input.onchange = null;
+    const c = ctl();
+    Atomics.store(c, IX.PICK_STATE, state);
+    Atomics.notify(c, IX.PICK_STATE);
+    picking = false;
+  };
+  input.onchange = async () => {
+    const file = input.files && input.files[0];
+    if (!file) return done(3);
+    const data = await file.arrayBuffer();
+    const old = fsWorker.onmessage;
+    fsWorker.onmessage = (e) => { if (e.data.put) { fsWorker.onmessage = old; done(2); } else if (old) old(e); };
+    const name = (file.name.replace(/\.png$/i, '').replace(/[^\w\- ]+/g, '').trim().slice(0, 24) || 'skin') + '.png';
+    fsWorker.postMessage({ put: '/tmp/pick/' + name, data }, [data]);
+  };
+  document.getElementById('pick-cancel').onclick = () => done(3);
+  box.classList.remove('hidden');
+  try { input.click(); } catch (_) { /* the box's button opens it */ }
 }
 
 // --- Sound -------------------------------------------------------------------
@@ -750,6 +795,11 @@ addEventListener('load', () => {
   $('make-art').addEventListener('click', async () => {
     if (running) return;
     localStorage.removeItem('boundless-art');
+    await refresh();
+  });
+  $('make-scenes').addEventListener('click', async () => {
+    if (running) return;
+    localStorage.removeItem('boundless-scenes');
     await refresh();
   });
   $('export-save').addEventListener('click', async () => {

@@ -77,6 +77,11 @@
   #game:not(.show-bar) { cursor: none; }
   #status-game:empty { display: none; }
   /* Hosting online: the code to tell friends, top left over the game. */
+  #pick-box { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; background: #15171bee;
+    border: 1px solid #2bb5a6; border-radius: 10px; padding: 18px 22px; color: #e8ecef; text-align: center; }
+  #pick-box p { margin: 0 0 14px; }
+  #pick-box label.button { display: inline-block; cursor: pointer; padding: 8px 16px; margin-right: 8px; border: 1px solid #2bb5a6;
+    border-radius: 6px; background: #263038; }
   #note { position: fixed; top: 10px; left: 12px; z-index: 5; background: #000b; color: #8fe8dc; border: 1px solid #2bb5a6;
     border-radius: 10px; padding: 6px 12px; font-size: 14px; font-weight: 600; letter-spacing: .02em; pointer-events: none;
     transition: opacity .4s; }
@@ -176,6 +181,7 @@
       <label class="file">Load a save<input id="import-save" type="file"></label>
       <button id="forget">Change ROM</button>
       <button id="make-art" class="hidden">Make the launcher music</button>
+      <button id="make-scenes" class="hidden">Make the cutscenes</button>
     </div>
     <div id="controls" class="panel keys hidden">
       <b>F</b><span>Full screen (Esc still opens the menu; hold Esc to leave)</span>
@@ -212,6 +218,12 @@
     <div class="btn small padtoggle" data-toggle="1">PAD</div>
   </div>
   <div id="note" class="hidden"></div>
+  <div id="pick-box" class="hidden">
+    <p>Choose your sprite sheet: a PNG of 32×32 frames.</p>
+    <label class="button" for="pick-png">Choose PNG</label>
+    <input id="pick-png" type="file" accept="image/png,.png" hidden>
+    <button id="pick-cancel">Cancel</button>
+  </div>
   <div id="bar"><span id="status-game"></span><button id="game-full">Full screen</button></div>
 </div>
 <a id="login" class="hidden" target="_blank" rel="noopener">Log in with Discord ↗</a>

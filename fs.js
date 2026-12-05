@@ -349,6 +349,11 @@ onmessage = async ({ data }) => {
   } else if (data.flush) {
     await flush();
     postMessage({ flushed: true });
+  } else if (data.put) {
+    // A file the page hands over (a skin sheet the player chose).
+    nodes.set(data.put, { data: new Uint8Array(data.data), size: data.data.byteLength });
+    touch(data.put);
+    postMessage({ put: data.put });
   } else if (data.list) {
     postMessage({ listed: [...nodes.keys()].filter(p => p.startsWith(data.list)) });
   }
