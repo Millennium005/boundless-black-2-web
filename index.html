@@ -76,6 +76,11 @@
   #game.show-bar { cursor: default; }
   #game:not(.show-bar) { cursor: none; }
   #status-game:empty { display: none; }
+  /* Hosting online: the code to tell friends, top left over the game. */
+  #note { position: fixed; top: 10px; left: 12px; z-index: 5; background: #000b; color: #8fe8dc; border: 1px solid #2bb5a6;
+    border-radius: 10px; padding: 6px 12px; font-size: 14px; font-weight: 600; letter-spacing: .02em; pointer-events: none;
+    transition: opacity .4s; }
+  #game:not(.show-bar) #note.settled { opacity: .55; }
   #saved { position: fixed; top: 12px; right: 14px; background: #10301b; color: #8ff0a8; border: 1px solid #1d5a31;
     border-radius: 8px; padding: 4px 10px; font-size: 13px; opacity: 0; transition: opacity .3s; }
   #saved.show { opacity: 1; }
@@ -206,6 +211,7 @@
     <div class="btn small top swap hide-able" data-btn="LS">SWAP</div>
     <div class="btn small padtoggle" data-toggle="1">PAD</div>
   </div>
+  <div id="note" class="hidden"></div>
   <div id="bar"><span id="status-game"></span><button id="game-full">Full screen</button></div>
 </div>
 <a id="login" class="hidden" target="_blank" rel="noopener">Log in with Discord ↗</a>

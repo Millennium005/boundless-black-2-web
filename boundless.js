@@ -9,7 +9,7 @@ const IX = { MAGIC: 0, STATUS: 1, CANVAS_SEQ: 3, CANVAS: 4, CANVAS_W: 5, CANVAS_
   TOUCH_N: 9, TOUCH_X: 10, TOUCH_Y: 11, STICK_X: 12, STICK_Y: 13, FOCUSED: 14, VSYNC: 15, QUIT: 16, RELAUNCH: 17,
   KB_STATE: 18, KB_MAX: 19, KB_NUMBERS: 20, KB_HEADER: 21, KB_INITIAL: 22, KB_OUT: 23, AUDIO: 24, AUDIO_RING: 25,
   AUDIO_WRITE: 26, AUDIO_READ: 27, AUDIO_RATE: 28, MESSAGE: 29, FRAMES: 30, TAPS: 31, GAME_FRAMES: 34, GAME_US: 35,
-  LINK: 39, LINK_SEQ: 40, UNLIMITED: 42, DISPLAY_HZ: 43 };
+  LINK: 39, LINK_SEQ: 40, UNLIMITED: 42, DISPLAY_HZ: 43, NOTE: 44, NOTE_SEQ: 45 };
 // Switch pad bits (platform_switch/ui.rs `pad`).
 const PAD = { A: 1, B: 2, X: 4, Y: 8, LS: 16, RS: 32, L: 64, R: 128, ZL: 256, ZR: 512, PLUS: 1024, MINUS: 2048,
   LEFT: 4096, UP: 8192, RIGHT: 16384, DOWN: 32768, LS_LEFT: 65536, LS_UP: 131072, LS_RIGHT: 262144, LS_DOWN: 524288 };
@@ -378,7 +378,15 @@ async function startApp() {
 // The picture goes to a WebGL texture: one upload per new frame (the 2D
 // canvas's putImageData of 1280x720 cost several ms a frame).
 let gl = null, texture = null, pixels = null, texW = 0, texH = 0;
-let lastRefresh = 0, refreshGaps = [], pictured = false;
+let lastRefresh = 0, refreshGaps = [], pictured = false, lastNoteSeq = 0;
+// The app's note over the game (hosting: the code); dims after a while.
+function showNote(text) {
+  const note = $('note');
+  note.textContent = text;
+  note.classList.toggle('hidden', !text);
+  note.classList.remove('settled');
+  if (text) setTimeout(() => note.classList.add('settled'), 12000);
+}
 // Testing on this PC: ?hz=165 pretends the screen refreshes that fast.
 const testHz = location.hostname === 'localhost' ? +(new URLSearchParams(location.search).get('hz') || 0) : 0;
 let lastSeq = -1, lastFrames = 0, lastGame = 0, shownN = 0, nextVsync = 0, fpsAt = performance.now(), drawMs = 0, drawN = 0;
@@ -483,6 +491,8 @@ function draw() {
     Atomics.notify(c, IX.VSYNC);
   }
   if (Atomics.load(c, IX.KB_STATE) === 1) askText();
+  const noteSeq = Atomics.load(c, IX.NOTE_SEQ);
+  if (noteSeq !== lastNoteSeq) { lastNoteSeq = noteSeq; showNote(readText(Atomics.load(c, IX.NOTE) >>> 0, 256)); }
   const linkSeq = Atomics.load(c, IX.LINK_SEQ);
   if (linkSeq !== lastLinkSeq) { lastLinkSeq = linkSeq; showLink(readText(Atomics.load(c, IX.LINK) >>> 0, 2048)); }
   const now = performance.now();
