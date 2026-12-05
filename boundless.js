@@ -43,7 +43,8 @@ async function idb(store, mode, fn) {
 }
 const getRom = () => idb('rom', 'readonly', s => s.get('rom'));
 const hasCode = async () => !!(await idb('files', 'readonly', s => s.get('/data/code/code.json')));
-const hasArt = async () => !!(await idb('files', 'readonly', s => s.get('/data/launcher/decide.wav')));
+// roar.wav came later (Play's close-up and roar): without it, the art is made again once.
+const hasArt = async () => !!(await idb('files', 'readonly', s => s.get('/data/launcher/roar.wav')));
 const clearCode = () => idb('files', 'readwrite', s => { s.delete(IDBKeyRange.bound('/data/code/', '/data/code/￿')); });
 
 // --- Threads -----------------------------------------------------------------
