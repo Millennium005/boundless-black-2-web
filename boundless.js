@@ -758,7 +758,6 @@ addEventListener('load', () => {
     await idb('files', 'readwrite', s => s.put(bytes, '/data/save.bin'));
     alert('Save loaded.');
   });
-  $('log-toggle').addEventListener('click', () => $('log').classList.toggle('hidden'));
   // Leaving or hiding the page: write what's waiting to IndexedDB now.
   const flushNow = () => { if (fsWorker) fsWorker.postMessage({ flush: true }); };
   addEventListener('pagehide', flushNow);
